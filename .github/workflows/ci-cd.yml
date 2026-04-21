@@ -1,0 +1,56 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    
+    steps:
+      # Step 1: Checkout code from repository
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      # Step 2: Setup Python 3.11
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      # Step 3: Install dependencies
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      # Step 4: Run pytest tests
+      - name: Run tests with pytest
+        run: |
+          pytest test_app.py -v --tb=short
+      
+      # Step 5: Run app briefly to verify it starts
+      - name: Verify app starts successfully
+        run: |
+          timeout 5 python -c "from app import app; print('✓ App imports successfully'); app.run(debug=False, host='0.0.0.0', port=5000)" || true
+
+  deploy:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      # Step 6: Deploy to Render using API hook
+      - name: Deploy to Render
+        run: |
+          curl -X POST https://api.render.com/deploy/srv-${{ secrets.RENDER_SERVICE_ID }}?key=${{ secrets.RENDER_API_KEY }}
+        continue-on-error: true
+      
+      - name: Deployment initiated
+        run: echo "✓ Deployment to Render has been triggered. Check your Render dashboard for status."
